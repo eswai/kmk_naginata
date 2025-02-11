@@ -82,6 +82,11 @@ def ng_release(*args, **kwargs):
         while len(nginput) > 0:
             ng_type(nginput[0])
             del nginput[0]
+    else:
+        nginput.append([])
+        if len(nginput) > 1 or number_of_candidates(nginput[0]) == 1:
+            ng_type(nginput[0])
+            del nginput[0]
 
     return False
 
