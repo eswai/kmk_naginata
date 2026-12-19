@@ -74,11 +74,33 @@ combos.combos = [
 
 ## 編集モードの Unicode 記号入力について
 
-編集モードの記号（`「` `」` `……` `――` 等）の出力には `Macros` の Unicode モードを使用します。
+編集モードの記号（`「` `」` `……` `――` 等）の出力には、`Naginata` モジュール内蔵の Unicode 入力シーケンスを使用します（`Macros` モジュール不要）。
 
-- **macOS**: [Ishizuki](https://github.com/eswai/Ishizuki)（`UnicodeModeMacOS` 相当）
-- **Windows**: [WinCompose](https://github.com/samhocevar/wincompose)（`UnicodeModeWinC`）
-- **Linux**: IBus（`UnicodeModeIBus`）
+- **macOS**: [Ishizuki](https://github.com/eswai/Ishizuki)（Option + 4桁 Hex）
+- **Windows**: [WinCompose](https://github.com/samhocevar/wincompose)（Right Alt + `u` + Hex + Enter）
+- **Linux**: IBus（Ctrl + Shift + `u` + Hex + Enter）
+
+## CircuitPython 10 / 11 での注意点
+
+本家 `KMKfw/kmk_firmware` は CircuitPython 9.x 以前を前提としているため、**CircuitPython 10 / 11** でそのまま動かすと起動時に以下のエラーが発生します。
+
+```text
+File "kmk/keys.py", line 67, in closure
+SyntaxError: * arg after kwarg
+```
+
+以下のいずれかで対応してください：
+
+1. **KMK を書き換えずに使う場合**: マイコンの CircuitPython を **9.2.x**（9.x の最終安定版）にする。
+2. **CircuitPython 10 / 11 を使う場合**: `CIRCUITPY/kmk/keys.py` の 67 行目を以下のように 1 行修正する。
+
+```python
+# 修正前
+return make_key(names=names, *args, **kwargs)
+
+# 修正後
+return make_key(names, *args, **kwargs)
+```
 
 ## テスト
 

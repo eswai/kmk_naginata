@@ -220,6 +220,43 @@ _K_LSFT_END = KC.LSFT(KC.END)
 _K_LSFT_LCTL_A = KC.LSFT(KC.LCTL(KC.A))
 _K_LSFT_LCTL_E = KC.LSFT(KC.LCTL(KC.E))
 
+# アクション種別テーブル (_exec_action の分岐削減用)
+_ACT_TAP_MAP = {
+    _ACT_BSPC: KC.BSPC,
+    _ACT_DEL: KC.DEL,
+    _ACT_ENT: KC.ENT,
+    _ACT_SLSH: KC.SLSH,
+    _ACT_LEFT: KC.LEFT,
+    _ACT_RIGHT: KC.RIGHT,
+    _ACT_UP: KC.UP,
+    _ACT_DOWN: KC.DOWN,
+}
+_ACT_SHIFTED_MAP = {
+    _ACT_S_LEFT: (KC.LEFT, 1),
+    _ACT_S_RIGHT: (KC.RIGHT, 1),
+    _ACT_S_UP: (KC.UP, 1),
+    _ACT_S_DOWN: (KC.DOWN, 1),
+    _ACT_S_LEFT7: (KC.LEFT, 7),
+    _ACT_S_RIGHT7: (KC.RIGHT, 7),
+    _ACT_S_UP7: (KC.UP, 7),
+    _ACT_S_DOWN7: (KC.DOWN, 7),
+    _ACT_S_ESC3: (KC.ESC, 3),
+}
+_ACT_OS_MAP = {
+    _ACT_HOME: (KC.HOME, _K_LCTL_A),
+    _ACT_END: (KC.END, _K_LCTL_E),
+    _ACT_S_HOME: (_K_LSFT_HOME, _K_LSFT_LCTL_A),
+    _ACT_S_END: (_K_LSFT_END, _K_LSFT_LCTL_E),
+    _ACT_CUT: (_K_LCTL_X, _K_LGUI_X),
+    _ACT_COPY: (_K_LCTL_C, _K_LGUI_C),
+    _ACT_UNDO: (_K_LCTL_Z, _K_LGUI_Z),
+    _ACT_REDO: (_K_LCTL_Y, _K_LSFT_LGUI_Z),
+    _ACT_SAVE: (_K_LCTL_S, _K_LGUI_S),
+    _ACT_KATAKANA: (_K_LCTL_I, _K_LCTL_K),
+    _ACT_HIRAGANA: (_K_LCTL_U, _K_LCTL_J),
+    _ACT_EOF: (_K_LCTL_END, _K_LGUI_DOWN),
+}
+
 # 連続シフト対象のキー組 (2キーシフト優先)
 _RENZOKU_SHIFTS = (
     ((KC.NGD, KC.NGF), _B_D | _B_F),
@@ -249,6 +286,34 @@ def _is_modifier_key(key):
 
 class Naginata(Module):
     """KMK Firmware 用 薙刀式 v18 トップ版モジュール"""
+
+    __slots__ = (
+        "ng_layer",
+        "os_mode",
+        "layers",
+        "macros",
+        "min_overlap_ms",
+        "key_delay_ms",
+        "unicode_delay_ms",
+        "idle_reset_ms",
+        "_ticks_ms",
+        "_keyboard",
+        "_is_naginata",
+        "_n_modifier",
+        "_n_pressed_keys",
+        "_pressed_keys",
+        "_pending",
+        "_last_press_time",
+        "_last_activity_time",
+        "_last_pressed_kc",
+        "_defer_flush",
+        "_last_was_renzoku",
+        "_out_q",
+        "_out_head",
+        "_out_waiting",
+        "_out_wait_until",
+        "_emit_count",
+    )
 
     def __init__(
         self,
@@ -773,58 +838,36 @@ class Naginata(Module):
     def _exec_action(self, keyboard, action, payload):
         if action == _ACT_KANA:
             self._enqueue_ascii(payload)
-        elif action == _ACT_UC:
+            return
+        if action == _ACT_UC:
             self._enqueue_unicode(payload)
-        elif action == _ACT_NG_ON:
+            return
+
+        kc = _ACT_TAP_MAP.get(action)
+        if kc is not None:
+            self._enqueue_tap(kc)
+            return
+
+        shifted = _ACT_SHIFTED_MAP.get(action)
+        if shifted is not None:
+            self._enqueue_shifted(shifted[0], shifted[1])
+            return
+
+        os_keys = _ACT_OS_MAP.get(action)
+        if os_keys is not None:
+            self._enqueue_os_key(os_keys[0], os_keys[1])
+            return
+
+        if action == _ACT_NG_ON:
             self.naginata_on(keyboard)
         elif action == _ACT_NG_OFF:
             self.naginata_off(keyboard)
-        elif action == _ACT_BSPC:
-            self._enqueue_tap(KC.BSPC)
-        elif action == _ACT_DEL:
-            self._enqueue_tap(KC.DEL)
-        elif action == _ACT_ENT:
-            self._enqueue_tap(KC.ENT)
-        elif action == _ACT_SLSH:
-            self._enqueue_tap(KC.SLSH)
         elif action == _ACT_COMM_ENT:
             self._enqueue_tap(KC.COMM)
             self._enqueue_tap(KC.ENT)
         elif action == _ACT_DOT_ENT:
             self._enqueue_tap(KC.DOT)
             self._enqueue_tap(KC.ENT)
-        elif action == _ACT_LEFT:
-            self._enqueue_tap(KC.LEFT)
-        elif action == _ACT_RIGHT:
-            self._enqueue_tap(KC.RIGHT)
-        elif action == _ACT_UP:
-            self._enqueue_tap(KC.UP)
-        elif action == _ACT_DOWN:
-            self._enqueue_tap(KC.DOWN)
-        elif action == _ACT_S_LEFT:
-            self._enqueue_shifted(KC.LEFT, 1)
-        elif action == _ACT_S_RIGHT:
-            self._enqueue_shifted(KC.RIGHT, 1)
-        elif action == _ACT_S_UP:
-            self._enqueue_shifted(KC.UP, 1)
-        elif action == _ACT_S_DOWN:
-            self._enqueue_shifted(KC.DOWN, 1)
-        elif action == _ACT_S_LEFT7:
-            self._enqueue_shifted(KC.LEFT, 7)
-        elif action == _ACT_S_RIGHT7:
-            self._enqueue_shifted(KC.RIGHT, 7)
-        elif action == _ACT_S_UP7:
-            self._enqueue_shifted(KC.UP, 7)
-        elif action == _ACT_S_DOWN7:
-            self._enqueue_shifted(KC.DOWN, 7)
-        elif action == _ACT_HOME:
-            self._enqueue_tap(self._home_key())
-        elif action == _ACT_END:
-            self._enqueue_tap(self._end_key())
-        elif action == _ACT_S_HOME:
-            self._enqueue_tap(self._s_home_key())
-        elif action == _ACT_S_END:
-            self._enqueue_tap(self._s_end_key())
         elif action == _ACT_SELECT_LINE:
             self._enqueue_tap(self._end_key())
             self._enqueue_tap(self._s_home_key())
@@ -834,12 +877,6 @@ class Naginata(Module):
         elif action == _ACT_ENT_END:
             self._enqueue_tap(KC.ENT)
             self._enqueue_tap(self._end_key())
-        elif action == _ACT_S_ESC3:
-            self._enqueue_shifted(KC.ESC, 3)
-        elif action == _ACT_CUT:
-            self._enqueue_os_key(_K_LCTL_X, _K_LGUI_X)
-        elif action == _ACT_COPY:
-            self._enqueue_os_key(_K_LCTL_C, _K_LGUI_C)
         elif action == _ACT_PASTE:
             if self.os_mode == NG_MAC:
                 self._enqueue_press(KC.LGUI)
@@ -850,23 +887,11 @@ class Naginata(Module):
                 self._enqueue_delay(100)
             else:
                 self._enqueue_tap(_K_LCTL_V)
-        elif action == _ACT_UNDO:
-            self._enqueue_os_key(_K_LCTL_Z, _K_LGUI_Z)
-        elif action == _ACT_REDO:
-            self._enqueue_os_key(_K_LCTL_Y, _K_LSFT_LGUI_Z)
-        elif action == _ACT_SAVE:
-            self._enqueue_os_key(_K_LCTL_S, _K_LGUI_S)
-        elif action == _ACT_KATAKANA:
-            self._enqueue_os_key(_K_LCTL_I, _K_LCTL_K)
-        elif action == _ACT_HIRAGANA:
-            self._enqueue_os_key(_K_LCTL_U, _K_LCTL_J)
         elif action == _ACT_SAIHENKAN:
             if self.os_mode == NG_MAC:
                 self._enqueue_repeat(getattr(KC, "LANG1", KC.NO), 2)
             else:
                 self._enqueue_tap(getattr(KC, "INT4", KC.NO))
-        elif action == _ACT_EOF:
-            self._enqueue_os_key(_K_LCTL_END, _K_LGUI_DOWN)
         elif action == _ACT_ELLIPSIS:
             self._enqueue_unicode("……")
         elif action == _ACT_DASH:
